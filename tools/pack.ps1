@@ -18,6 +18,9 @@
 .PARAMETER Arch
     目标架构：x64（默认）或 arm64。arm64 产出 Windows on ARM 原生单文件，其余开关不变。
 
+.PARAMETER Win10Compat
+    仅在部分旧版 Windows 10 x64 无法启动时使用。关闭 Shima.exe 的 CET 兼容标志，不改系统设置。
+
 .PARAMETER Output
     输出目录，默认 dist（位于仓库根目录下）。该目录每次打包前会被整个删除，因此会拒绝
     盘符根、仓库根及其上级、用户目录及其上级；仓库 dist\ / artifacts\ 之外的已存在非空目录，
@@ -43,6 +46,7 @@
 .EXAMPLE
     .\tools\pack.ps1
     .\tools\pack.ps1 -Compress
+    .\tools\pack.ps1 -Win10Compat
     .\tools\pack.ps1 -Deploy
     .\tools\pack.ps1 -Deploy -DeployPath .\out\Shima.exe
     .\tools\pack.ps1 -PruneBackupsOnly
@@ -60,11 +64,15 @@ param(
     [string]$DotnetExe = '',
     [ValidateRange(0, 100)]
     [int]$MaxBackups = 3,
-    [switch]$PruneBackupsOnly
+    [switch]$PruneBackupsOnly,
+    [switch]$Win10Compat
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if ($Win10Compat -and $Arch -ne 'x64') {
+    throw '-Win10Compat 只适用于 x64。'
+}
 
 function Resolve-DeployPath {
     param(
@@ -287,6 +295,10 @@ $props = @(
     # 不做 PublishTrimmed：SDK 直接拒绝（NETSDK1175，WinForms/WPF 不支持剪裁）。
     # 也不做 PublishReadyToRun：实测体积 +17MB、内存 +120MB、启动反而慢 0.2s，三项全输。
 )
+
+if ($Win10Compat) {
+    $props += '-p:CETCompat=false'
+}
 
 Write-Host "打包中（win-$Arch，$(if ($Compress) { '压缩，小体积' } else { '不压缩，低内存' })，SDK: $dotnetExe）…" -ForegroundColor Cyan
 

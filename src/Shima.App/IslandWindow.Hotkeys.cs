@@ -327,6 +327,13 @@ public partial class IslandWindow
                 SetDotMode(!_dotMode);
                 DotModeChanged?.Invoke(_dotMode);
                 break;
+            case HotkeyKind.Translation:
+                if (_manuallyHidden) return;
+                // 录入或测试快捷键时仅通知设置页，不取词或发送请求。
+                if (System.Windows.Input.Keyboard.FocusedElement is DependencyObject focused
+                    && GetWindow(focused) is Settings.SettingsWindow { IsTestingTranslationHotkey: true }) return;
+                ToggleTranslation();
+                break;
             case HotkeyKind.Clipboard:
             case HotkeyKind.Files:
                 var mode = kind == HotkeyKind.Files ? ShelfMode.Files : ShelfMode.Clipboard;

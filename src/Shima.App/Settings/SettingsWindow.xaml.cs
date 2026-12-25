@@ -1091,6 +1091,7 @@ public partial class SettingsWindow : Window
         AutoCheckUpdatesBox.IsChecked = _bridge.AutoCheckUpdates;
 
         foreach (var kind in _hotkeyRows.Keys) ShowHotkey(kind);
+        TranslationServiceCombo.SelectedItem = c.TranslateWithDoubao ? DoubaoTranslationItem : GoogleTranslationItem;
 
         SyncAgyAliases();
         SyncAgySyncRow();
@@ -1228,6 +1229,7 @@ public partial class SettingsWindow : Window
             AutoCheckUpdatesBox.IsChecked = _bridge.AutoCheckUpdates;
 
             foreach (var kind in _hotkeyRows.Keys) RefreshHotkeyIfIdle(kind);
+            TranslationServiceCombo.SelectedItem = c.TranslateWithDoubao ? DoubaoTranslationItem : GoogleTranslationItem;
 
             foreach (var (id, _, box, _) in _providerBoxes)
             {

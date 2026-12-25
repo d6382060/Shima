@@ -53,6 +53,7 @@ public static class Hotkey
         HotkeyKind.Plugins => Loc.Pick("Open plugins", "打开插件"),
         HotkeyKind.Settings => Loc.Pick("Open settings", "打开设置"),
         HotkeyKind.Hide => Loc.Pick("Hide / show island", "暂隐 / 显示灵动岛"),
+        HotkeyKind.Translation => Loc.Settings.HotkeyTranslationLabel,
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 

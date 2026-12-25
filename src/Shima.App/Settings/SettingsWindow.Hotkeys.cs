@@ -11,6 +11,9 @@ public partial class SettingsWindow
     private readonly Dictionary<HotkeyKind, HotkeyRow> _hotkeyRows = [];
     private HotkeyKind? _selectedHotkeyKind;
 
+    internal bool IsTestingTranslationHotkey =>
+        IsActive && (_awaitingTest == HotkeyKind.Translation || TranslationHotkeyBox.IsKeyboardFocusWithin);
+
     private void WireHotkeys()
     {
         _hotkeyRows.Add(HotkeyKind.Expand, new(ExpandHotkeyBox, ExpandHotkeyLabelText, ExpandHotkeyStatus, ClearExpandHotkeyButton));
@@ -20,6 +23,7 @@ public partial class SettingsWindow
         _hotkeyRows.Add(HotkeyKind.Plugins, new(PluginsHotkeyBox, PluginsHotkeyLabelText, PluginsHotkeyStatus, ClearPluginsHotkeyButton));
         _hotkeyRows.Add(HotkeyKind.Settings, new(SettingsHotkeyBox, SettingsHotkeyLabelText, SettingsHotkeyStatus, ClearSettingsHotkeyButton));
         _hotkeyRows.Add(HotkeyKind.Hide, new(HideHotkeyBox, HideHotkeyLabelText, HideHotkeyStatus, ClearHideHotkeyButton));
+        _hotkeyRows.Add(HotkeyKind.Translation, new(TranslationHotkeyBox, TranslationHotkeyLabelText, TranslationHotkeyStatus, ClearTranslationHotkeyButton));
 
         foreach (var (kind, row) in _hotkeyRows)
         {
@@ -32,6 +36,16 @@ public partial class SettingsWindow
 
         HotkeyRightDoubleClickButton.Click += (_, _) => ApplySpecialHotkey(Hotkey.IslandRightDoubleClickToken);
 
+        TranslationServiceCombo.SelectionChanged += (_, _) =>
+        {
+            if (_loading || TranslationServiceCombo.SelectedIndex < 0) return;
+            var config = _bridge.Config;
+            var useDoubao = TranslationServiceCombo.SelectedItem == DoubaoTranslationItem;
+            if (config.TranslateWithDoubao == useDoubao) return;
+            config.TranslateWithDoubao = useDoubao;
+            config.Save();
+        };
+
         ResetHotkeysButton.Click += (_, _) =>
         {
             _testTimeout.Stop();
@@ -39,6 +53,7 @@ public partial class SettingsWindow
             HotkeySpecialHintText.Visibility = Visibility.Collapsed;
             var ok = _bridge.ApplyResetSection(SettingsSection.Hotkeys);
             foreach (var kind in _hotkeyRows.Keys) ShowHotkey(kind);
+            TranslationServiceCombo.SelectedItem = _bridge.Config.TranslateWithDoubao ? DoubaoTranslationItem : GoogleTranslationItem;
             Status(ResetHotkeysFeedback, ok ? Loc.Pick("All shortcuts cleared.", "已清除全部快捷键。") : Loc.Settings.ResetFailed, ok);
         };
     }
@@ -97,6 +112,12 @@ public partial class SettingsWindow
         ResetHotkeysFeedback.Visibility = Visibility.Collapsed;
         AutomationProperties.SetName(ResetHotkeysButton, Loc.Settings.ResetHotkeys);
         AutomationProperties.SetHelpText(ResetHotkeysButton, Loc.Settings.ResetHotkeysHint);
+        TranslationServiceLabelText.Text = Loc.Settings.TranslationServiceLabel;
+        GoogleTranslationItem.Content = Loc.Settings.GoogleTranslationLabel;
+        DoubaoTranslationItem.Content = Loc.Settings.DoubaoTranslationLabel;
+        TranslationServiceHintText.Text = Loc.Settings.TranslationServiceHint;
+        AutomationProperties.SetName(TranslationServiceCombo, Loc.Settings.TranslationServiceLabel);
+        AutomationProperties.SetHelpText(TranslationServiceCombo, Loc.Settings.TranslationServiceHint);
         foreach (var (kind, row) in _hotkeyRows)
         {
             var title = Hotkey.DisplayName(kind);
@@ -104,6 +125,11 @@ public partial class SettingsWindow
             row.Box.ToolTip = Loc.Settings.HotkeyBoxTooltip;
             AutomationProperties.SetName(row.Box, title);
             AutomationProperties.SetHelpText(row.Box, Loc.Settings.HotkeysCardHint);
+            if (kind == HotkeyKind.Translation)
+            {
+                row.Box.ToolTip = $"{Loc.Settings.HotkeyBoxTooltip}\n{Loc.Settings.HotkeyTranslationHint}";
+                AutomationProperties.SetHelpText(row.Box, $"{Loc.Settings.HotkeysCardHint} {Loc.Settings.HotkeyTranslationHint}");
+            }
             row.Clear.Content = Loc.Settings.ClearHotkey;
             AutomationProperties.SetName(row.Clear, Loc.Pick($"Clear shortcut for {title}", $"清除「{title}」快捷键"));
             if (kind != _awaitingTest) ShowHotkey(kind);

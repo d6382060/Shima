@@ -2344,9 +2344,35 @@
                                         <Button x:Name="ClearHideHotkeyButton" Grid.Column="2" Style="{StaticResource CompactPillButton}" Margin="10,0,0,0"/>
                                     </Grid>
                                     <TextBlock x:Name="HideHotkeyStatus" Style="{StaticResource Hint}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="198"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TranslationHotkeyLabelText" Style="{StaticResource RowLabel}" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                                        <TextBox x:Name="TranslationHotkeyBox" Grid.Column="1" IsReadOnly="True" TextAlignment="Center"
+                                                 ContextMenu="{x:Null}" InputMethod.IsInputMethodEnabled="False" Cursor="Hand"/>
+                                        <Button x:Name="ClearTranslationHotkeyButton" Grid.Column="2" Style="{StaticResource CompactPillButton}" Margin="10,0,0,0"/>
+                                    </Grid>
+                                    <TextBlock x:Name="TranslationHotkeyStatus" Style="{StaticResource Hint}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
                                     <Button x:Name="ResetHotkeysButton" Style="{StaticResource CompactPillButton}"
                                             HorizontalAlignment="Left" Margin="0,10,0,0"/>
                                     <TextBlock x:Name="ResetHotkeysFeedback" Style="{StaticResource Hint}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                                    <Border Height="1" Background="#FFEAE7DC" Margin="0,12,0,8"/>
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="198"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TranslationServiceLabelText" Style="{StaticResource RowLabel}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                                        <ComboBox x:Name="TranslationServiceCombo" Grid.Column="1" Style="{StaticResource WarmCreamComboBox}">
+                                            <ComboBoxItem x:Name="GoogleTranslationItem"/>
+                                            <ComboBoxItem x:Name="DoubaoTranslationItem"/>
+                                        </ComboBox>
+                                    </Grid>
+                                    <TextBlock x:Name="TranslationServiceHintText" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
                                 </StackPanel>
                             </Expander>
                         </StackPanel>

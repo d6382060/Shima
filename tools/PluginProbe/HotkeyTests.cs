@@ -17,13 +17,15 @@ internal static class HotkeyTests
         {
             var kinds = Enum.GetValues<HotkeyKind>();
             var cfg = new AppConfig { PersistencePathOverride = Path.Combine(temp.FullName, "config.json") };
+            // Do not claim Alt+Q when testing registration against the running desktop.
+            cfg.SetHotkey(HotkeyKind.Translation, null);
             island.SetFullscreenBehavior(FullscreenBehavior.AlwaysShow);
             island.PrepareHotkeys(cfg);
             island.Show();
             peer.Show();
-            Program.Check(kinds.Length == 7 && kinds.All(k => cfg.GetHotkey(k) is null &&
+            Program.Check(kinds.Length == 8 && kinds.All(k => cfg.GetHotkey(k) is null &&
                 island.HotkeyLabel(k) is null && !string.IsNullOrWhiteSpace(Hotkey.DisplayName(k))),
-                "no default global shortcuts");
+                "unbound profile registers no global shortcuts");
             island.SetActivityForTest(new IslandActivity { ProviderId = "clock", Title = "10:00", Id = "time" });
             island.SetDotMode(false);
             var settings = 0;
@@ -93,10 +95,12 @@ internal static class HotkeyTests
             imported.SetHotkey(HotkeyKind.Plugins, cfg.ExpandHotkey);
             imported.SetHotkey(HotkeyKind.Expand, cfg.DotHotkey);
             imported.SetHotkey(HotkeyKind.Dot, cfg.ExpandHotkey);
+            imported.SetHotkey(HotkeyKind.Translation, cfg.GetHotkey(HotkeyKind.Clipboard));
             var warning = App.ApplyImportedHotkeys(imported, cfg, island);
             Program.Check(!string.IsNullOrWhiteSpace(warning) && imported.ExpandHotkey == cfg.DotHotkey &&
                 imported.DotHotkey == cfg.ExpandHotkey && imported.GetHotkey(HotkeyKind.Files) == cfg.GetHotkey(HotkeyKind.Files) &&
                 imported.GetHotkey(HotkeyKind.Plugins) == cfg.GetHotkey(HotkeyKind.Plugins) &&
+                imported.GetHotkey(HotkeyKind.Translation) == cfg.GetHotkey(HotkeyKind.Translation) &&
                 kinds.All(k => island.HotkeyLabel(k) == imported.GetHotkey(k)), "swap and per-action import rollback");
             var swap = new AppConfig { PersistencePathOverride = cfg.PersistencePathOverride };
             foreach (var kind in kinds) swap.SetHotkey(kind, imported.GetHotkey(kind));
@@ -110,10 +114,17 @@ internal static class HotkeyTests
             Program.Check(island.TrySetHotkey(HotkeyKind.Settings, "") == "" &&
                 island.HotkeyLabel(HotkeyKind.Settings) is null && peer.TrySetHotkey(HotkeyKind.Settings, cleared) == cleared,
                 "cleared shortcut is released to another window");
+            var clearedTranslation = swap.GetHotkey(HotkeyKind.Translation)!;
+            Program.Check(island.TrySetHotkey(HotkeyKind.Translation, "") == "" &&
+                island.HotkeyLabel(HotkeyKind.Translation) is null &&
+                peer.TrySetHotkey(HotkeyKind.Translation, clearedTranslation) == clearedTranslation,
+                "cleared translation shortcut is released to another window");
             island.ResetHotkeysToDefault();
+            imported.TranslateWithDoubao = true;
             imported.ResetSection(SettingsSection.Hotkeys);
             Program.Check(kinds.All(k => island.HotkeyLabel(k) is null && imported.GetHotkey(k) is null) &&
-                peer.TrySetHotkey(HotkeyKind.Dot, cfg.DotHotkey) == cfg.DotHotkey, "reset releases all bindings");
+                !imported.TranslateWithDoubao && peer.TrySetHotkey(HotkeyKind.Dot, cfg.DotHotkey) == cfg.DotHotkey,
+                "reset releases all bindings and restores the default translation service");
         }
         finally
         {

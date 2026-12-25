@@ -262,6 +262,9 @@ dotnet run --project tools/PluginProbe/PluginProbe.csproj -c Release
 # Pack a single-file build (x64 default; pass -Arch arm64 for Windows on ARM)
 .\tools\pack.ps1
 
+# For older Windows 10 x64 systems with startup failures, build a copy without the app's CET compatibility flag.
+.\tools\pack.ps1 -Win10Compat
+
 # Build installer Shima-Setup.exe, compressed update Shima.exe.br and checksums from dist\Shima.exe
 $iscc = .\tools\get-inno.ps1 -Directory $env:TEMP\shima-inno
 .\tools\pack-distribution.ps1 -Iscc $iscc
@@ -277,11 +280,13 @@ $iscc = .\tools\get-inno.ps1 -Directory $env:TEMP\shima-inno
 | Expand the clock | See seconds, date, current UTC offset and system time zone. Shima uses Windows time zone settings without location access. |
 | Right-click | Open the toolbar. Arrange enabled plugins individually or group them together. |
 | Drag a file in | Opens the file shelf to stash it; drag out to drop it anywhere |
-| Global shortcuts | Unassigned by default. In Settings → Features → Shortcuts, bind expand/collapse, Dot mode, clipboard, file shelf, plugins, settings or hide/show. You can also choose a double right-click on the island. |
+| Chinese ↔ English translation | Select 1–3000 characters and press `Alt+Q`. The request starts after the notice fades. The island expands when the translation arrives. Press again to dismiss it. In Settings → Features → Shortcuts, switch from Google Translate to Doubao, which requires WebView2 and may ask you to sign in. |
+| Global shortcuts | Only translation has a default shortcut. In Settings → Features → Shortcuts, change or clear a binding or choose a double right-click on the island. |
 
 ## Privacy
 
-- **Core processing stays local · zero telemetry** — no personal info is collected or uploaded; config, clipboard, and file shelf records stay on your device
+- **Core processing stays local · zero telemetry** — Settings, clipboard history and file shelf records stay on your device.
+- **Selection translation** — Triggering translation sends the selection to the chosen service. If it fails, you can retry or switch manually. Shima reads the selection directly when possible. Otherwise it temporarily copies the selection and restores the clipboard. It never translates the previous clipboard contents. Windows or other clipboard managers may retain the temporary copy.
 - **Content network features off by default · Ed25519-signed opt-out update check** — live lyrics (AMLL TTML DB / NetEase / LRCLIB with per-source toggles), rain forecasts, and weather alerts are all opt-in (right-click the tray icon → Settings → Music & Lyrics / Features → Weather); auto-update only fetches an offline Ed25519-signed static release manifest anonymously on startup (zero telemetry, no device identifiers) and can be turned off in Settings
 - **Clipboard history** — clipboard history is kept on this device (`%APPDATA%\Shima\`); persisted text is encrypted with Windows DPAPI for the current user; content that password managers mark as sensitive / excluded from history is skipped; the module can be turned off in Settings
 - **Plugin data** — The optional Codex companion runs with your user permissions and can access files and the network. Quota comes from the local client. Usage and context statistics come from local session logs. Windows DPAPI protects note text. Shared settings exclude plugin grants and note contents.

@@ -17,6 +17,7 @@
       <QuotaReference Include="mscorlib;System;System.Core;System.Xml;System.Xml.Linq;System.Runtime.Serialization;System.Web.Extensions" />
     </ItemGroup>
     <Csc TargetType="Exe" Platform="AnyCPU" NoStandardLib="true" NoConfig="true"
+         ToolPath="$(CscToolPath)" ToolExe="$(CscToolExe)"
          OutputAssembly="$(QuotaOutput)\Shima.CodexQuota.exe" Sources="@(QuotaSource)"
          References="@(QuotaReference->'$(QuotaFramework)\%(Identity).dll')"
          TreatWarningsAsErrors="true" Deterministic="true" Optimize="true" LangVersion="latest" CodePage="65001" />

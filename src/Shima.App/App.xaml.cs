@@ -258,7 +258,7 @@ public partial class App : Application
         // AGY 账号键改用带本机盐的 HMAC：必须在 AgyQuotaProvider 开始解析之前设置
         AgyQuotaParser.SetAccountKeySalt(config.GetAgyAccountKeySaltBytes());
 
-        var island = new IslandWindow();
+        var island = new IslandWindow { TranslationUseDoubao = () => config.TranslateWithDoubao };
         island.PrepareHotkeys(config);
         _island = island;
         var renderHealth = new RenderHealthGuard(

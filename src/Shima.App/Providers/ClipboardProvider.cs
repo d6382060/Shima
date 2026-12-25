@@ -156,6 +156,7 @@ public sealed partial class ClipboardProvider : IIslandProvider, IDisposable
     private IntPtr OnMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg != NativeMethods.WM_CLIPBOARDUPDATE) return IntPtr.Zero;
+        if (TranslationCopy.SuppressNotification(GetClipboardSequenceNumber())) return IntPtr.Zero;
 
         DebugMessageCount++;
         // OLE 获取数据时可能重入消息循环。旧的监听已停用、或内层已处理过这一版时，直接放弃。

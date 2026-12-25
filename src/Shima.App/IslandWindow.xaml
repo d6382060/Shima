@@ -2115,5 +2115,7 @@
         </Grid>
 
         </Grid>
+        <ContentControl x:Name="TranslationHost" HorizontalAlignment="Center" VerticalAlignment="Top"
+                        Visibility="Collapsed" Focusable="False" />
     </Grid>
 </Window>

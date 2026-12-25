@@ -1223,6 +1223,7 @@ public partial class IslandWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _isClosed = true;
+        CloseTranslation();
         StopChristmasSeason();
         DetachPlugins();
         _powerState.Dispose();
@@ -7127,6 +7128,8 @@ public partial class IslandWindow : Window
     internal double CurrentLightSurfaceAmountForTest => _lightSurface.Current;
 
     private bool CanSampleBackdrop => !_isClosed && !_renderingSuspended
+        // 译文覆盖了原岛体的取色区，沿用展开前的主题，避免把卡片自身当作背景。
+        && TranslationHost?.Content is not TranslationCard { IsResult: true }
         && _surfaceThemeMode == SurfaceThemeMode.Auto && _adaptiveLightSurfaceEnabled
         && !_lightSurfaceTestOverride && WindowState != WindowState.Minimized
         && ((_hwnd != IntPtr.Zero && IsVisible) || _backdropSampler.ReadForTest is not null);

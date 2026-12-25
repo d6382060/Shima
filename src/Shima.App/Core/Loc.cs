@@ -735,8 +735,8 @@ public static class Loc
 
         // 功能页 · 快捷键
         public static string HotkeysCardHint => Pick(
-            "Shortcuts are optional. Select a field, press a combination with Ctrl, Alt or Win, or click a special trigger below, then try it again to test.",
-            "默认不设快捷键。点选输入框，按下含 Ctrl、Alt 或 Win 的组合键，或点击下方特殊键填入，再试一次即可测试。");
+            "Translation defaults to Alt+Q. Select a field and press a combination with Ctrl, Alt or Win, or click a special trigger. Try it again to test.",
+            "中英互译默认使用 Alt+Q。点选输入框，按下含 Ctrl、Alt 或 Win 的组合键，或点击特殊键填入，再试一次即可测试。");
         public static string HotkeySpecialKeysLabel => Pick("Special trigger:", "特殊键：");
         public static string HotkeyIslandRightDoubleClick => Pick("Double Right-Click Island", "右键双击灵动岛");
         public static string HotkeyRightDoubleClickTooltip => Pick(
@@ -759,6 +759,16 @@ public static class Loc
         public static string HotkeyRestoreFailed => Pick("Couldn’t save or restore the shortcut. Set it again.", "保存失败，原绑定未能恢复，请重新设置。");
         public static string HotkeyExpandLabel => Pick("Expand / Collapse", "展开 / 收起");
         public static string HotkeyDotLabel => Pick("Dot mode", "灵动点模式");
+        public static string HotkeyTranslationLabel => Pick("Translate", "中英互译");
+        public static string HotkeyTranslationHint => Pick(
+            "Select text and press the shortcut to translate it.",
+            "先选中文本，再按快捷键翻译。");
+        public static string TranslationServiceLabel => Pick("Translation service", "翻译服务");
+        public static string GoogleTranslationLabel => Pick("Google Translate", "谷歌翻译");
+        public static string DoubaoTranslationLabel => Pick("Doubao", "豆包");
+        public static string TranslationServiceHint => Pick(
+            "Shima sends the selected text to the chosen service. If it can’t read the selection directly, it temporarily copies it and restores the original clipboard.",
+            "Shima 会将选中的文本发送给所选服务。无法直接读取选区时，会临时复制选区并恢复原剪贴板。");
         public static string HotkeyBoxTooltip => Pick("Click here, then press a key combination or click a special trigger", "点这里，然后按组合键或点上方特殊键");
         public static string HotkeyNone => Pick("(None)", "（无）");
         public static string HotkeyNeedModifier => Pick("Include at least one of Ctrl / Alt / Win (Shift alone would block capital letters)", "至少要带一个 Ctrl / Alt / Win（只带 Shift 会吞掉全局的大写输入）");

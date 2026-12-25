@@ -727,6 +727,9 @@ public sealed class AppConfig : IJsonOnDeserializing, IJsonOnDeserialized
     public string? SettingsHotkey { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public string? HideHotkey { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public string? TranslationHotkey { get; set; } = "Alt+Q";
+    public bool TranslateWithDoubao { get; set; }
 
     internal string? GetHotkey(HotkeyKind kind) => kind switch
     {
@@ -737,6 +740,7 @@ public sealed class AppConfig : IJsonOnDeserializing, IJsonOnDeserialized
         HotkeyKind.Plugins => PluginsHotkey,
         HotkeyKind.Settings => SettingsHotkey,
         HotkeyKind.Hide => HideHotkey,
+        HotkeyKind.Translation => TranslationHotkey,
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
@@ -752,6 +756,7 @@ public sealed class AppConfig : IJsonOnDeserializing, IJsonOnDeserialized
             case HotkeyKind.Plugins: PluginsHotkey = label; break;
             case HotkeyKind.Settings: SettingsHotkey = label; break;
             case HotkeyKind.Hide: HideHotkey = label; break;
+            case HotkeyKind.Translation: TranslationHotkey = label; break;
             default: throw new ArgumentOutOfRangeException(nameof(kind));
         }
     }
@@ -1340,6 +1345,7 @@ public sealed class AppConfig : IJsonOnDeserializing, IJsonOnDeserialized
 
             case SettingsSection.Hotkeys:
                 foreach (var kind in Enum.GetValues<HotkeyKind>()) SetHotkey(kind, null);
+                TranslateWithDoubao = false;
                 break;
         }
     }
@@ -1977,6 +1983,7 @@ public sealed class AppConfig : IJsonOnDeserializing, IJsonOnDeserialized
             AgyAccountAliases = new Dictionary<string, string>(_agyAccountAliases, StringComparer.Ordinal),
             HiddenAgyAccountKeys = [.. _hiddenAgyAccountKeys],
             AgyAccountKeySalt = AgyAccountKeySalt,
+            TranslateWithDoubao = TranslateWithDoubao,
         };
         foreach (var kind in Enum.GetValues<HotkeyKind>()) snapshot.SetHotkey(kind, GetHotkey(kind));
         return snapshot;
@@ -2085,6 +2092,8 @@ public sealed class AppConfig : IJsonOnDeserializing, IJsonOnDeserialized
         if (ShouldCopy(nameof(PluginsHotkey))) PluginsHotkey = source.PluginsHotkey;
         if (ShouldCopy(nameof(SettingsHotkey))) SettingsHotkey = source.SettingsHotkey;
         if (ShouldCopy(nameof(HideHotkey))) HideHotkey = source.HideHotkey;
+        if (ShouldCopy(nameof(TranslationHotkey))) TranslationHotkey = source.TranslationHotkey;
+        if (ShouldCopy(nameof(TranslateWithDoubao))) TranslateWithDoubao = source.TranslateWithDoubao;
     }
 
     private static string SanitizeToolbarId(string? rawId)

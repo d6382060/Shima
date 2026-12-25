@@ -521,7 +521,7 @@ public partial class IslandWindow
     /// </summary>
     private void UpdateWindowHeight()
     {
-        var scaled = ScaleWindowDimension(ComputeRequiredWindowHeight(_canvasHeight));
+        var scaled = Math.Max(ScaleWindowDimension(ComputeRequiredWindowHeight(_canvasHeight)), _translationHeight);
         if (Math.Abs(Height - scaled) > 0.5) Height = scaled;
     }
 

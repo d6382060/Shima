@@ -120,7 +120,8 @@ internal static class Program
         var legacy = AppConfig.LoadFromFile(legacyFile);
         legacy.PersistencePathOverride = legacyFile;
         Check(legacy.IsToolbarItemHidden("plugins") && legacy.IsToolbarItemHidden("power") &&
-            legacy.GetHotkey(HotkeyKind.Expand) == "Ctrl+Alt+H" && legacy.GetHotkey(HotkeyKind.Dot) == null,
+            legacy.GetHotkey(HotkeyKind.Expand) == "Ctrl+Alt+H" && legacy.GetHotkey(HotkeyKind.Dot) == null &&
+            legacy.GetHotkey(HotkeyKind.Translation) == "Alt+Q",
             "Existing profile keeps manual bindings and hidden entries, defaults plugins off");
         Check(legacy.SetToolbarItemVisible("plugins", true) && legacy.TrySave(out _), "Show plugins explicitly");
         var restored = AppConfig.LoadFromFile(legacyFile);
@@ -128,19 +129,37 @@ internal static class Program
         restored.ResetToolbarPreferences();
         Check(restored.ToolbarHiddenItems.SequenceEqual(["plugins"]), "Reset layout hides only plugins");
         var kinds = Enum.GetValues<HotkeyKind>();
-        Check(kinds.Length == 7 && kinds.All(kind => cfg.GetHotkey(kind) == null), "All seven shortcuts start unassigned");
+        Check(kinds.Length == 8 && cfg.GetHotkey(HotkeyKind.Translation) == "Alt+Q" && !cfg.TranslateWithDoubao &&
+            kinds.Where(kind => kind != HotkeyKind.Translation).All(kind => cfg.GetHotkey(kind) is null),
+            "Alt+Q and Google Translate are the translation defaults, seven original shortcuts are unassigned");
         foreach (var kind in kinds) restored.SetHotkey(kind, $"Ctrl+Alt+F{(int)kind + 1}");
-        var reimported = new AppConfig();
+        restored.TranslateWithDoubao = true;
+        var reimported = new AppConfig { PersistencePathOverride = Path.Combine(root, "translation-settings.json") };
         Check(reimported.TryImportFromJson(restored.ExportToJson(), out _) &&
-            kinds.All(kind => reimported.GetHotkey(kind) == restored.GetHotkey(kind)), "Seven bindings round trip");
+            kinds.All(kind => reimported.GetHotkey(kind) == restored.GetHotkey(kind)) &&
+            reimported.TranslateWithDoubao, "Eight bindings and translation service round trip");
         Check(reimported.TryImportFromJson("""{"PluginsHotkey":null}""", out _) &&
-            reimported.PluginsHotkey == null && reimported.FilesHotkey == restored.FilesHotkey, "Partial import clears only the requested binding");
+            reimported.PluginsHotkey == null && reimported.FilesHotkey == restored.FilesHotkey &&
+            reimported.GetHotkey(HotkeyKind.Translation) == restored.GetHotkey(HotkeyKind.Translation) &&
+            reimported.TranslateWithDoubao, "Partial import clears only the requested binding");
+        reimported.SetHotkey(HotkeyKind.Translation, string.Empty);
+        Check(reimported.GetHotkey(HotkeyKind.Translation) is null && reimported.TrySave(out _),
+            "Clearing the translation shortcut can be saved");
+        var reloaded = AppConfig.LoadFromFile(reimported.PersistencePathOverride!);
+        Check(reloaded.GetHotkey(HotkeyKind.Translation) is null && reloaded.TranslateWithDoubao,
+            "Loading settings retains the cleared translation shortcut and chosen service");
+        Check(restored.TryImportFromJson("""{"TranslationHotkey":null}""", out _) &&
+            restored.GetHotkey(HotkeyKind.Translation) is null && restored.TranslateWithDoubao,
+            "Partial import explicitly clears the translation shortcut");
         reimported.ResetSection(SettingsSection.Modules);
         Check(reimported.SettingsHotkey == restored.SettingsHotkey, "Reset switches preserves shortcuts");
         reimported.ResetSection(SettingsSection.Hotkeys);
-        Check(kinds.All(kind => reimported.GetHotkey(kind) == null), "Reset shortcuts clears all seven");
-        Check(restored.TryImportFromJson(reimported.ExportToJson(), out _) && kinds.All(kind => restored.GetHotkey(kind) == null),
-            "Restoring an unbound profile removes existing shortcuts");
+        Check(kinds.All(kind => reimported.GetHotkey(kind) is null) && !reimported.TranslateWithDoubao,
+            "Reset shortcuts clears all eight and restores Google Translate");
+        restored.SetHotkey(HotkeyKind.Translation, "Alt+Q");
+        Check(restored.TryImportFromJson(reimported.ExportToJson(), out _) &&
+            kinds.All(kind => restored.GetHotkey(kind) is null) && !restored.TranslateWithDoubao,
+            "Restoring an unbound profile clears existing shortcuts and restores its translation service");
         using var host = new PluginHost(Dispatcher.CurrentDispatcher, root);
         host.Start();
         cfg.ResetSection(SettingsSection.Modules);

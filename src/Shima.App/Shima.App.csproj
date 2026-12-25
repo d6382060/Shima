@@ -24,6 +24,8 @@
     <SelfContained>false</SelfContained>
     <!-- 单文件发布时强制把 WPF 原生 DLL 打包进自解压列表，防止漏参数触发 DllNotFoundException -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- WebView2 的 API 文档仅供开发使用，单文件发布时无需附带 XML。 -->
+    <PublishReferencesDocumentationFiles Condition="'$(PublishSingleFile)' == 'true'">false</PublishReferencesDocumentationFiles>
     <!-- 不做 ReadyToRun：tools/pack.ps1 实测体积 +17MB、常驻内存 +120MB、启动反而慢 0.2s，三项全输。
          与 pack.ps1 / 发布工作流保持一致，显式关掉，避免直接 dotnet publish 时悄悄打开 -->
     <PublishReadyToRun>false</PublishReadyToRun>
@@ -35,6 +37,10 @@
          WinForms 仅用于托盘图标，不参与 DPI 布局，故抑制该建议。 -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
 
   <ItemGroup>
     <Resource Include="../../site/shima-hero-day.jpg" Link="Art/Day.jpg" />
