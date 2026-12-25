@@ -529,6 +529,7 @@ public partial class IslandWindow : Window
     internal static readonly TimeSpan HoverLeaveRecheckDelay = TimeSpan.FromMilliseconds(40);
 
     private readonly DispatcherTimer _collapseTimer;
+    private readonly DispatcherTimer _dotEnterTimer;
     private readonly DispatcherTimer _dotLeaveTimer;
     private readonly DispatcherTimer _progressTimer;
     private static readonly TimeSpan GuardNormalInterval = TimeSpan.FromSeconds(3);
@@ -629,6 +630,9 @@ public partial class IslandWindow : Window
     /// <summary>灵动点模式下是否处于悬停展开态（含离场宽限期内保持展开，杜绝跨元素/边缘微抖振荡）。</summary>
     private bool _dotHoverEngaged;
 
+    // 同一核心区内 HoverZone 与 IslandBody 交接时共用截止时间。
+    private long? _dotEnterDueMs;
+
     /// <summary>主动开始从胶囊收回至灵动点的时间戳（ms）；冷却期内屏蔽收缩边缘扫过光标的误重触。</summary>
     private long? _dotCollapseStartedMs;
 
@@ -712,6 +716,7 @@ public partial class IslandWindow : Window
         _powerState = new SystemPowerStateService(Dispatcher);
         _powerState.Changed += OnVisualPauseChanged;
         InitializeComponent();
+        UpdateHoverZoneScale(DotWidth, DotHeight);
         InitMarqueeDriver();
 
         _allSprings =
@@ -804,6 +809,8 @@ public partial class IslandWindow : Window
         _collapseTimer = new DispatcherTimer { Interval = LeaveCollapseDelay };
         _collapseTimer.Tick += (_, _) => OnCollapseTimerTick();
 
+        _dotEnterTimer = new DispatcherTimer();
+        _dotEnterTimer.Tick += (_, _) => OnDotEnterTick();
         _dotLeaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(DotHoverPolicy.LeaveGraceMs) };
         _dotLeaveTimer.Tick += (_, _) => OnDotLeaveGraceTick();
 
@@ -1242,6 +1249,7 @@ public partial class IslandWindow : Window
         StopFollowCursorTimer();
         UninstallForegroundWinEventHook();
         _collapseTimer.Stop();
+        CancelDotEnter();
         _dotLeaveTimer.Stop();
         _backdropSampleTimer.Stop();
         _backdropSampler.Dispose();
@@ -1403,6 +1411,8 @@ public partial class IslandWindow : Window
 
         IslandScaleTransform.ScaleX = _islandScale;
         IslandScaleTransform.ScaleY = _islandScale;
+        // 待机时没有渲染循环，切换缩放也需立即更新底部容差。
+        UpdateHoverZoneScale(_width.Current, _height.Current);
 
         var targetWidth = ScaleWindowDimension(BaseWindowWidth);
         if (Math.Abs(Width - targetWidth) > 0.5)
@@ -2397,6 +2407,7 @@ public partial class IslandWindow : Window
 
     private void ResetVisualsForEmptyActivity(bool prevHadChart, double ppd)
     {
+        CancelDotEnter();
         _expanded = false;
         _dotHoverEngaged = false;
         _dotCollapseStartedMs = null;
@@ -3779,10 +3790,11 @@ public partial class IslandWindow : Window
         HoverZone.MouseEnter += (_, _) => OnPointerEnter(fromZone: true);
         HoverZone.MouseLeave += (_, _) => OnPointerLeave(fromZone: true);
         HoverZone.MouseMove += (_, _) => OnPointerMove();
+        HoverZone.MouseLeftButtonDown += (_, _) => CancelDotEnter();
         HoverZone.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
-            HandleHoverZoneLeftClick();
+            HandleIslandLeftClick();
         };
         HoverZone.MouseRightButtonDown += (_, e) => OnIslandSurfaceRightButtonDown(e.GetPosition(this));
         HoverZone.MouseRightButtonUp += (_, e) =>
@@ -3802,6 +3814,7 @@ public partial class IslandWindow : Window
 
         IslandBody.MouseLeftButtonDown += (_, _) =>
         {
+            CancelDotEnter();
             CancelPendingIslandRightClick();
             _islandBodyPressed = true;
         };
@@ -3813,16 +3826,7 @@ public partial class IslandWindow : Window
             _islandBodyPressed = false;
             ClearPressedTransportButton();
             if (!wasBodyPressed) return;
-            if (_welcomeActive) return;
-            if (HandleUpdateBannerClick()) return;
-            if (_bootGreetingActive) DismissBootGreeting(applyState: false);
-            if (_dotMode)
-            {
-                _dotHoverEngaged = true;
-                _dotCollapseStartedMs = null;
-                _dotLeaveTimer.Stop();
-            }
-            ToggleExpanded();
+            HandleIslandLeftClick();
         };
 
         // 右键弹工具栏；若用户绑定了「右键双击灵动岛」快捷键，双击触发该操作、单击延后 240ms 正常弹工具栏。
@@ -3884,12 +3888,13 @@ public partial class IslandWindow : Window
         };
     }
 
-    private void HandleHoverZoneLeftClick()
+    private void HandleIslandLeftClick()
     {
+        CancelDotEnter();
         if (_welcomeActive) return;
         if (HandleUpdateBannerClick()) return;
         if (_bootGreetingActive) DismissBootGreeting(applyState: false);
-        if (_dotMode)
+        if (_dotMode && _activity is not null)
         {
             _dotHoverEngaged = true;
             _dotCollapseStartedMs = null;
@@ -3903,7 +3908,7 @@ public partial class IslandWindow : Window
         OnIslandSurfaceRightButtonUp(new Point(0, 0), fromHoverZone: true);
     }
 
-    internal void SimulateHoverZoneLeftClickForTest() => HandleHoverZoneLeftClick();
+    internal void SimulateHoverZoneLeftClickForTest() => HandleIslandLeftClick();
     internal void SimulateHoverZoneRightClickForTest() => HandleHoverZoneRightClick();
 
     private void WireAdaptiveTransportButtonHover(Border btn)
@@ -4179,6 +4184,9 @@ public partial class IslandWindow : Window
         var pt = cursor ?? TryGetCursorInWindowDip();
         if (pt is not { } p) return false;
 
+        if (ComputeState() == IslandVisualState.Dot)
+            return DotHoverPolicy.IsInsideCoreDotZone(p, CurrentWindowWidth, IslandLayout.Margin.Top, _islandScale);
+
         var effectiveW = Math.Max(_width.Current, _width.Target);
         var effectiveH = Math.Max(_height.Current, _height.Target);
         return DotHoverPolicy.IsInsidePaddedHoverBounds(
@@ -4202,7 +4210,7 @@ public partial class IslandWindow : Window
     {
         var engaged = _dotMode && _dotHoverEngaged && ComputeState() == IslandVisualState.Pill;
         var size = DotHoverPolicy.ComputeHoverZoneSize(
-            w, h, IslandLayout.Margin.Top, engaged, CurrentWindowWidth);
+            w, h, IslandLayout.Margin.Top, engaged, CurrentWindowWidth, _islandScale);
 
         if (Math.Abs(size.Width - _geoHoverW) > 0.01 || Math.Abs(size.Height - _geoHoverH) > 0.01)
         {
@@ -4221,21 +4229,24 @@ public partial class IslandWindow : Window
         _collapseTimer.Stop();
         _dotLeaveTimer.Stop();
 
-        if (_dotMode && !_expanded && ComputeState() != IslandVisualState.Expanded)
+        if (_dotMode)
         {
-            if (_dotHoverEngaged)
+            var state = ComputeState();
+            if (state == IslandVisualState.Dot)
             {
-                if (TryExpandImmediatelyOnHover()) return;
+                UpdateDotEnterIntent();
                 return;
             }
-            TryEngageDotHover();
-            return;
-        }
-
-        if (_dotMode && _expanded)
-        {
-            _dotHoverEngaged = true;
-            _dotCollapseStartedMs = null;
+            if (state == IslandVisualState.Pill && _dotHoverEngaged)
+            {
+                TryExpandImmediatelyOnHover();
+                return;
+            }
+            if (_expanded || state == IslandVisualState.Pill)
+            {
+                _dotHoverEngaged = true;
+                _dotCollapseStartedMs = null;
+            }
         }
 
         if (TryExpandImmediatelyOnHover()) return;
@@ -4244,21 +4255,56 @@ public partial class IslandWindow : Window
 
     private void OnPointerMove()
     {
-        // 常态单分支快速返回；仅在主动收回灵动点后的短冷却窗口内，若用户立刻移回核心磁吸区则及时响应
-        if (!_dotMode || _dotHoverEngaged || _expanded || _dotCollapseStartedMs is null) return;
-        if (ComputeState() == IslandVisualState.Expanded) return;
-
-        TryEngageDotHover();
+        // 收缩中的可见胶囊也会收到 Move。只有移进细条核心区才开始计时。
+        if (_dotMode && !_dotHoverEngaged && !_expanded)
+            UpdateDotEnterIntent();
     }
 
-    private void TryEngageDotHover()
-    {
-        if (!_dotMode || _dotHoverEngaged || _activity is null) return;
+    private bool CanStartDotHover() =>
+        _dotMode && !_dotHoverEngaged && !_expanded && _activity is not null
+        && !IsPointerInteractionSuspended() && ComputeState() == IslandVisualState.Dot
+        && Mouse.LeftButton == MouseButtonState.Released && Mouse.RightButton == MouseButtonState.Released;
 
-        var nowMs = NowMs();
-        var cursor = TryGetCursorInWindowDip();
-        if (!DotHoverPolicy.ShouldAllowDotEnter(cursor, CurrentWindowWidth, nowMs, _dotCollapseStartedMs))
+    private bool IsCursorInDotCore() => TryGetCursorInWindowDip() is { } cursor
+        && DotHoverPolicy.IsInsideCoreDotZone(cursor, CurrentWindowWidth, IslandLayout.Margin.Top, _islandScale);
+
+    private void CancelDotEnter()
+    {
+        if (_dotEnterDueMs is null) return;
+        _dotEnterTimer.Stop();
+        _dotEnterDueMs = null;
+    }
+
+    private void UpdateDotEnterIntent()
+    {
+        if (!CanStartDotHover() || !IsCursorInDotCore())
+        {
+            CancelDotEnter();
             return;
+        }
+        if (_dotEnterDueMs.HasValue) return;
+
+        var now = NowMs();
+        var due = DotHoverPolicy.EnterDueMs(now, _dotCollapseStartedMs);
+        _dotEnterDueMs = due;
+        _dotEnterTimer.Interval = TimeSpan.FromMilliseconds(due - now);
+        _dotEnterTimer.Start();
+    }
+
+    private void OnDotEnterTick()
+    {
+        if (_dotEnterDueMs is not { } due) return;
+        var now = NowMs();
+        if (now < due)
+        {
+            _dotEnterTimer.Interval = TimeSpan.FromMilliseconds(due - now);
+            return;
+        }
+        CancelDotEnter();
+        // 到期复核真实光标，防止布局、缩放或 WPF 事件排队使旧命中失效。
+        if (!_hovering || !CanStartDotHover()
+            || !DotHoverPolicy.ShouldAllowDotEnter(TryGetCursorInWindowDip(), CurrentWindowWidth,
+                now, _dotCollapseStartedMs, IslandLayout.Margin.Top, _islandScale)) return;
 
         _dotHoverEngaged = true;
         _dotCollapseStartedMs = null;
@@ -4271,6 +4317,9 @@ public partial class IslandWindow : Window
     {
         if (fromZone) _zoneHover = false;
         else _bodyHover = false;
+
+        // 同一核心区内从透明顶缝移入细条会先 Leave 再 Enter，不打断已累计的停留。
+        if (_dotEnterDueMs.HasValue && !IsCursorInDotCore()) CancelDotEnter();
 
         if (!_hovering)
         {
@@ -4503,6 +4552,7 @@ public partial class IslandWindow : Window
     public void SetDotMode(bool enabled)
     {
         _dotMode = enabled;
+        CancelDotEnter();
         if (enabled) UnsubscribePluginCard();
         _dotLeaveTimer.Stop();
         _hoverAutoExpandSuppressedUntilLeave = false;
@@ -4675,6 +4725,8 @@ public partial class IslandWindow : Window
     private void ApplyStateCore(bool animate)
     {
         var state = ComputeState();
+        if (state != IslandVisualState.Dot || _activity is null || _dotHoverEngaged)
+            CancelDotEnter();
         var specialBanner = _welcomeActive || _updateBannerActive || _bootGreetingActive;
         var showPluginPeek = !specialBanner
             && !PluginCardOpen
@@ -5227,8 +5279,9 @@ public partial class IslandWindow : Window
         else _recentMediaOpacity.Configure(380, 39);
         _recentMediaOpacity.SetTarget(showRecentMedia ? 1 : 0);
 
+        // 无活动时仍可右键打开工具栏，仅保留细条本身和顶部缝隙的点击入口。
         SetSenseHitTargetActive(HoverZone, state == IslandVisualState.Dot
-            || (_dotMode && state == IslandVisualState.Pill && (_hovering || _dotHoverEngaged)));
+            || (_dotMode && state == IslandVisualState.Pill && _dotHoverEngaged));
         UpdateProgressThumbTarget();
         if (showExpandedStandard)
             RefreshProgress(syncSplitSpinner: false);
@@ -5416,6 +5469,8 @@ public partial class IslandWindow : Window
     /// <summary>供单元测试检查灵动点模式悬停是否已锁定展开（含离场宽限期内）。</summary>
     internal bool IsDotHoverEngaged => _dotHoverEngaged;
 
+    internal bool IsDotEnterTimerRunning => _dotEnterTimer.IsEnabled;
+
     /// <summary>供单元测试检查灵动点离场宽限计时器是否处于运行态。</summary>
     internal bool IsDotLeaveTimerRunning => _dotLeaveTimer.IsEnabled;
 
@@ -5481,7 +5536,7 @@ public partial class IslandWindow : Window
         return true;
     }
 
-    /// <summary>切换「悬停自动展开」模式。开启时若指针正悬停在岛体上则立刻展开。</summary>
+    /// <summary>开启时按当前形态处理悬停，细条仍需等待意图确认。</summary>
     public void SetHoverAutoExpand(bool enabled)
     {
         _hoverAutoExpand = enabled;
@@ -5490,7 +5545,10 @@ public partial class IslandWindow : Window
 
         if (_hovering)
         {
-            TryExpandImmediatelyOnHover();
+            if (_dotMode && ComputeState() == IslandVisualState.Dot)
+                UpdateDotEnterIntent();
+            else
+                TryExpandImmediatelyOnHover();
         }
     }
 
@@ -5520,6 +5578,7 @@ public partial class IslandWindow : Window
     internal void SimulatePointerEnterForTest(bool fromZone) => OnPointerEnter(fromZone);
     internal void SimulatePointerLeaveForTest(bool fromZone) => OnPointerLeave(fromZone);
     internal void SimulatePointerMoveForTest() => OnPointerMove();
+    internal void TriggerDotEnterTickForTest() => OnDotEnterTick();
     internal void TriggerDotLeaveGraceTickForTest() => OnDotLeaveGraceTick();
     internal bool IsCollapseTimerRunningForTest => _collapseTimer.IsEnabled;
     internal TimeSpan CollapseTimerIntervalForTest => _collapseTimer.Interval;
@@ -5775,6 +5834,7 @@ public partial class IslandWindow : Window
             _zoneHover = false;
             _bodyHover = false;
             _hoverAutoExpandSuppressedUntilLeave = false;
+            CancelDotEnter();
             _dotLeaveTimer.Stop();
             _dotHoverEngaged = false;
             _collapseTimer.Stop();
@@ -5884,6 +5944,7 @@ public partial class IslandWindow : Window
             StopAgyQuotaTickTimer();
             StopPluginLiveTickTimer();
             _collapseTimer.Stop();
+            CancelDotEnter();
             _dotLeaveTimer.Stop();
             _toolbarCloseTimer?.Stop();
             _powerPeekTimer?.Stop();
@@ -8320,11 +8381,12 @@ public partial class IslandWindow : Window
 /// </summary>
 internal static partial class DotHoverPolicy
 {
-    /// <summary>灵动点待机时的最小磁吸命中宽（DIP，水平居中覆盖 68px 细条及两侧宽裕热区）。</summary>
-    internal const double CoreHitWidth = 188.0;
-
-    /// <summary>灵动点待机时的最小磁吸命中高（DIP，从屏幕顶缘 y=0 向下覆盖至 y=36）。</summary>
-    internal const double CoreHitHeight = 36.0;
+    // IslandScaleRoot 内的逻辑 DIP。细条左右各留 4，顶部补齐缝隙，底部最多留 2。
+    internal const double CoreHitWidth = 76.0;
+    internal const double CoreHitHeight = 16.0;
+    private const double DefaultTopMargin = 6.0;
+    private const double BottomTolerance = 2.0;
+    internal const int EnterDelayMs = 90;
 
     /// <summary>胶囊悬停期左右外扩迟滞缓冲（DIP），吸收边缘微抖与弹簧微幅收敛。</summary>
     internal const double LeavePadX = 16.0;
@@ -8343,11 +8405,16 @@ internal static partial class DotHoverPolicy
     internal static partial bool GetCursorPos(out NativeMethods.POINT lpPoint);
 
     /// <summary>返回顶缘锚定（y=0）的核心灵动点磁吸矩形（窗口客户区 DIP）。</summary>
-    internal static Rect ComputeCoreDotHitRect(double windowWidth)
+    internal static Rect ComputeCoreDotHitRect(double windowWidth, double topMargin = DefaultTopMargin, double islandScale = 1.0)
     {
         var w = Math.Max(1.0, windowWidth);
         var hitW = Math.Min(w, CoreHitWidth);
-        return new Rect((w - hitW) / 2.0, 0.0, hitW, CoreHitHeight);
+        var hitH = Math.Max(0, topMargin) + (CoreHitHeight - DefaultTopMargin);
+        // 根布局会统一缩放。放大时先扣掉底部容差，避免透明区伸进标签栏，
+        // 同时保证整条可见细条都可交互（115% 时其底边已到窗口 y=16.1）。
+        if (islandScale > 1.0)
+            hitH = Math.Max(hitH - BottomTolerance, hitH / islandScale);
+        return new Rect((w - hitW) / 2.0, 0.0, hitW, hitH);
     }
 
     /// <summary>
@@ -8359,16 +8426,15 @@ internal static partial class DotHoverPolicy
         double bodyHeight,
         double topMargin,
         bool dotHoverEngaged,
-        double maxWidth = 880.0)
+        double maxWidth = 880.0,
+        double islandScale = 1.0)
     {
         var capW = maxWidth > 0 ? maxWidth : 880.0;
-        var baseW = Math.Min(capW, CoreHitWidth);
         if (!dotHoverEngaged)
-            return new Size(baseW, CoreHitHeight);
+            return ComputeCoreDotHitRect(capW, topMargin, islandScale).Size;
 
-        var w = Math.Clamp(Math.Max(baseW, Math.Max(0.0, bodyWidth) + (LeavePadX * 2.0)), baseW, capW);
-        var h = Math.Max(CoreHitHeight, Math.Max(0.0, topMargin) + Math.Max(0.0, bodyHeight) + LeavePadBottom);
-        return new Size(w, h);
+        var padded = ComputePaddedHoverBounds(capW, topMargin, bodyWidth, bodyHeight);
+        return new Size(Math.Min(capW, padded.Width), padded.Height);
     }
 
     /// <summary>
@@ -8383,7 +8449,7 @@ internal static partial class DotHoverPolicy
         double bodyHeight,
         double rightExtra = 0.0)
     {
-        var core = ComputeCoreDotHitRect(windowWidth);
+        var core = ComputeCoreDotHitRect(windowWidth, topMargin);
         var centerX = windowWidth / 2.0;
         var halfBody = Math.Max(0.0, bodyWidth) / 2.0;
 
@@ -8402,8 +8468,9 @@ internal static partial class DotHoverPolicy
         && point.Y <= rect.Bottom;
 
     /// <summary>判断给定窗口 DIP 坐标是否位于核心磁吸灵动点区（含屏幕顶缘 y=0）。</summary>
-    internal static bool IsInsideCoreDotZone(Point point, double windowWidth) =>
-        ContainsInclusive(ComputeCoreDotHitRect(windowWidth), point);
+    internal static bool IsInsideCoreDotZone(Point point, double windowWidth,
+        double topMargin = DefaultTopMargin, double islandScale = 1.0) =>
+        ContainsInclusive(ComputeCoreDotHitRect(windowWidth, topMargin, islandScale), point);
 
     /// <summary>判断给定窗口 DIP 坐标是否位于当前胶囊的膨胀迟滞边界内（含屏幕顶缘 y=0）。</summary>
     internal static bool IsInsidePaddedHoverBounds(
@@ -8415,23 +8482,20 @@ internal static partial class DotHoverPolicy
         double rightExtra = 0.0) =>
         ContainsInclusive(ComputePaddedHoverBounds(windowWidth, topMargin, bodyWidth, bodyHeight, rightExtra), point);
 
-    /// <summary>
-    /// 灵动点收缩期防重触判据：
-    /// 主动开始 Pill → Dot 收回后的 <see cref="CollapseRetriggerCooldownMs"/> 内，
-    /// 正在缩小的胶囊边缘扫过附近光标绝不应再次拉回展开；仅当光标明确进入核心磁吸灵动点区，
-    /// 或冷却期结束后，才允许重新触发灵动点悬停展开。
-    /// </summary>
+    /// <summary>核心区停留与收回冷却并行计时。两者均结束后才可展开。</summary>
+    internal static long EnterDueMs(long enteredMs, long? collapseStartedMs) =>
+        collapseStartedMs is { } started
+            ? Math.Max(enteredMs + EnterDelayMs, started + CollapseRetriggerCooldownMs)
+            : enteredMs + EnterDelayMs;
+
+    /// <summary>冷却结束后仍须命中核心区。收缩动画的外缘始终不具备触发资格。</summary>
     internal static bool ShouldAllowDotEnter(
         Point? cursorWindowDip,
         double windowWidth,
         long nowMs,
-        long? collapseStartedMs)
-    {
-        if (collapseStartedMs is not { } started) return true;
-
-        var elapsed = nowMs - started;
-        if (elapsed < 0 || elapsed >= CollapseRetriggerCooldownMs) return true;
-
-        return cursorWindowDip is { } pt && IsInsideCoreDotZone(pt, windowWidth);
-    }
+        long? collapseStartedMs,
+        double topMargin = DefaultTopMargin,
+        double islandScale = 1.0) =>
+        cursorWindowDip is { } pt && IsInsideCoreDotZone(pt, windowWidth, topMargin, islandScale)
+        && (collapseStartedMs is not { } started || nowMs - started >= CollapseRetriggerCooldownMs);
 }

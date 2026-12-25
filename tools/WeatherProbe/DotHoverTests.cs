@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Shima;
 using Shima.Contracts;
+using Shima.Core;
 using Shima.Rendering;
 
 namespace WeatherProbe;
@@ -28,7 +29,7 @@ public static class DotHoverTests
         const double winWidth = 880.0;
         const double topMargin = 6.0;
 
-        // ---- 1. 核心灵动点磁吸区：贴顶 y=0、无顶部浪费且尺寸宽裕（>=184×34）----
+        // ---- 1. 核心灵动点磁吸区：贴顶 y=0，避开浏览器标签区 ----
         var coreRect = DotHoverPolicy.ComputeCoreDotHitRect(winWidth);
         var topEdgeCenterHit = DotHoverPolicy.IsInsideCoreDotZone(new Point(440.0, 0.0), winWidth);
         var topEdgeLeftHit = DotHoverPolicy.IsInsideCoreDotZone(new Point(coreRect.Left, 0.0), winWidth);
@@ -38,14 +39,27 @@ public static class DotHoverTests
             && !DotHoverPolicy.IsInsideCoreDotZone(new Point(440.0, -0.5), winWidth)
             && !DotHoverPolicy.IsInsideCoreDotZone(new Point(coreRect.Left - 0.5, 10.0), winWidth)
             && !DotHoverPolicy.IsInsideCoreDotZone(new Point(coreRect.Right + 0.5, 10.0), winWidth);
+        var browserTabsUncovered = Enumerable.Range(18, 19)
+            .All(y => !DotHoverPolicy.IsInsideCoreDotZone(new Point(440.0, y), winWidth));
 
-        Check("核心灵动点磁吸区顶缘锚定 y=0、宽度≥184×高度≥34 且边界精确",
+        Check("核心灵动点磁吸区贴顶且为 76×16 DIP，浏览器标签区域 y=18..36 不命中",
             coreRect.Top == 0.0
-            && coreRect.Width >= 184.0
-            && coreRect.Height >= 34.0
+            && coreRect.Width == 76.0 && DotHoverPolicy.CoreHitWidth == 76.0
+            && coreRect.Height == 16.0 && DotHoverPolicy.CoreHitHeight == 16.0
             && Math.Abs((coreRect.Left + coreRect.Right) / 2.0 - (winWidth / 2.0)) < 0.001
-            && topEdgeCenterHit && topEdgeLeftHit && topEdgeRightHit && coreBottomHit && coreOutside,
+            && topEdgeCenterHit && topEdgeLeftHit && topEdgeRightHit && coreBottomHit && coreOutside
+            && browserTabsUncovered,
             $"rect={coreRect}, topHits=({topEdgeCenterHit},{topEdgeLeftHit},{topEdgeRightHit},{coreBottomHit}), out={coreOutside}");
+
+        const double alternateTopMargin = 9.0;
+        var alternateCore = DotHoverPolicy.ComputeCoreDotHitRect(winWidth, alternateTopMargin);
+        var alternateZone = DotHoverPolicy.ComputeHoverZoneSize(300, 40, alternateTopMargin, dotHoverEngaged: false, winWidth);
+        Check("改变顶边距后仍贴顶，仅覆盖细条及底部 2 DIP 容错",
+            alternateCore.Top == 0 && alternateCore.Width == 76.0 && alternateCore.Bottom == alternateTopMargin + 10.0
+            && alternateZone == alternateCore.Size
+            && DotHoverPolicy.IsInsideCoreDotZone(new Point(440.0, alternateTopMargin + 8.0), winWidth, alternateTopMargin)
+            && !DotHoverPolicy.IsInsideCoreDotZone(new Point(440.0, alternateCore.Bottom + 0.5), winWidth, alternateTopMargin),
+            $"core={alternateCore}, hover={alternateZone}");
 
         // ---- 2. HoverZone 尺寸随状态平滑外扩与收回 ----
         var restingHz = DotHoverPolicy.ComputeHoverZoneSize(68, 8, topMargin, dotHoverEngaged: false, winWidth);
@@ -90,28 +104,35 @@ public static class DotHoverTests
 
         // ---- 4. 主动收回防重触冷却判据 ----
         const long tCollapse = 10_000;
-        var allowNoCollapse = DotHoverPolicy.ShouldAllowDotEnter(null, winWidth, tCollapse, null);
+        var allowNoCollapse = DotHoverPolicy.ShouldAllowDotEnter(new Point(440, 0), winWidth, tCollapse, null);
+        var blockEdgeWithoutCollapse = !DotHoverPolicy.ShouldAllowDotEnter(new Point(440, 18), winWidth, tCollapse, null);
         var blockEdgeDuringCooldown = !DotHoverPolicy.ShouldAllowDotEnter(new Point(560, 25), winWidth, tCollapse + 50, tCollapse);
         var blockBelowDuringCooldown = !DotHoverPolicy.ShouldAllowDotEnter(new Point(440, 42), winWidth, tCollapse + 120, tCollapse);
         var blockNullDuringCooldown = !DotHoverPolicy.ShouldAllowDotEnter(null, winWidth, tCollapse + DotHoverPolicy.CollapseRetriggerCooldownMs - 1, tCollapse);
-        var allowCoreSnapDuringCooldown = DotHoverPolicy.ShouldAllowDotEnter(new Point(440, 0), winWidth, tCollapse + 40, tCollapse)
-            && DotHoverPolicy.ShouldAllowDotEnter(new Point(440, 12), winWidth, tCollapse + 40, tCollapse);
-        var allowAfterCooldown = DotHoverPolicy.ShouldAllowDotEnter(new Point(560, 25), winWidth, tCollapse + DotHoverPolicy.CollapseRetriggerCooldownMs, tCollapse)
-            && DotHoverPolicy.ShouldAllowDotEnter(null, winWidth, tCollapse + DotHoverPolicy.CollapseRetriggerCooldownMs, tCollapse);
+        var blockCoreDuringCooldown = !DotHoverPolicy.ShouldAllowDotEnter(new Point(440, 8), winWidth, tCollapse + 40, tCollapse);
+        var afterCooldown = tCollapse + DotHoverPolicy.CollapseRetriggerCooldownMs;
+        var allowAfterCooldown = DotHoverPolicy.ShouldAllowDotEnter(new Point(440, 8), winWidth, afterCooldown, tCollapse)
+            && !DotHoverPolicy.ShouldAllowDotEnter(new Point(560, 25), winWidth, afterCooldown, tCollapse)
+            && !DotHoverPolicy.ShouldAllowDotEnter(null, winWidth, afterCooldown, tCollapse);
 
-        Check("收回冷却期内阻断外缘扫过重触，放行直入核心磁吸区及冷却到期后的正常触发",
+        Check("收缩期间阻止外缘重触，冷却结束后进入仍须命中细条核心区",
             allowNoCollapse
+            && blockEdgeWithoutCollapse
             && blockEdgeDuringCooldown
             && blockBelowDuringCooldown
             && blockNullDuringCooldown
-            && allowCoreSnapDuringCooldown
+            && blockCoreDuringCooldown
             && allowAfterCooldown,
-            $"noCollapse={allowNoCollapse}, blockEdge={blockEdgeDuringCooldown}, blockBelow={blockBelowDuringCooldown}, blockNull={blockNullDuringCooldown}, coreSnap={allowCoreSnapDuringCooldown}, after={allowAfterCooldown}");
+            $"noCollapse={allowNoCollapse}, blockEdge={blockEdgeDuringCooldown}, blockBelow={blockBelowDuringCooldown}, blockNull={blockNullDuringCooldown}, after={allowAfterCooldown}");
 
         // ---- 5. STA IslandWindow 完整交互状态机与零空闲 CPU 验证 ----
         string? staError = null;
         bool normalClickThroughOk = false;
         bool dotInitOk = false;
+        bool scaledHitOk = false;
+        bool hoverIntentOk = false;
+        bool clickDuringDelayOk = false;
+        bool inactiveDotOk = false;
         bool hoverExpandOk = false;
         bool handoffAndGraceOk = false;
         bool paddedHoldOk = false;
@@ -143,6 +164,13 @@ public static class DotHoverTests
                     win.ClockMsOverrideForTest = () => clockMs;
                     win.CursorPositionOverrideForTest = () => cursor;
 
+                    void HoverUntilConfirmed()
+                    {
+                        win.SimulatePointerEnterForTest(fromZone: true);
+                        clockMs += DotHoverPolicy.EnterDelayMs;
+                        win.TriggerDotEnterTickForTest();
+                    }
+
                     win.SetActivityForTest(new IslandActivity
                     {
                         Id = "media:dothover",
@@ -170,7 +198,7 @@ public static class DotHoverTests
                     StepUntilRest(win);
                     normalClickThroughOk = pillNoHit && expandedNoHit;
 
-                    // 5b. 启用灵动点模式：缩至 68×8、顶缘锚定磁吸区 188×36 且停稳摘除渲染循环
+                    // 5b. 待机热区紧贴细条，停稳后摘除渲染循环。
                     win.SetDotMode(true);
                     StepUntilRest(win);
                     var dotHz = win.CurrentHoverZoneSizeForTest;
@@ -180,22 +208,65 @@ public static class DotHoverTests
                         && win.IsHoverZoneHitTestVisible
                         && win.HoverZone.VerticalAlignment == VerticalAlignment.Top
                         && Math.Abs(win.HoverScale.CenterY) < 0.001
-                        && dotHz.Width >= 184.0
-                        && dotHz.Height >= 34.0
+                        && dotHz == new Size(76, 16)
                         && !win.IsRenderHooked;
 
-                    // 5c. 屏幕顶缘 y=0 磁吸命中：平滑展开为胶囊，HoverZone 同步膨胀覆盖，且无 PeekScale 抖动
+                    // 同时核对窗口坐标、逻辑坐标和渲染出的 alpha，防止透明底板仍拦截下层标签。
+                    scaledHitOk = true;
+                    foreach (var preset in new[] { IslandScalePreset.Compact, IslandScalePreset.Large, IslandScalePreset.Standard })
+                    {
+                        win.SetIslandScalePreset(preset);
+                        var scale = win.IslandScaleTransform.ScaleY;
+                        var center = win.Width / 2;
+                        var barBottom = win.WindowDipToLogicalRoot(new Point(center, 14 * scale));
+                        var tab = win.WindowDipToLogicalRoot(new Point(center, 18));
+                        scaledHitOk &= win.IsCursorInsideCurrentDotHoverBoundsForTest(barBottom)
+                            && !win.IsCursorInsideCurrentDotHoverBoundsForTest(tab)
+                            && win.CurrentHoverZoneSizeForTest.Height * scale < 18
+                            && HasClearTabStrip(win);
+                    }
+
+                    // 5c. 快速划过会取消确认，重新进入后须连续停留完整延迟。
                     cursor = new Point(440, 0);
                     win.SimulatePointerEnterForTest(fromZone: true);
-                    var enteredPillImmediately = win.CurrentVisualState == IslandVisualState.Pill
+                    var waitingAtTop = win.IsDotEnterTimerRunning && !win.IsDotHoverEngaged
+                        && win.CurrentVisualState == IslandVisualState.Dot && win.CurrentHoverZoneSizeForTest == dotHz;
+                    clockMs += DotHoverPolicy.EnterDelayMs / 2;
+                    cursor = new Point(440, 18);
+                    win.SimulatePointerLeaveForTest(fromZone: true);
+                    clockMs += DotHoverPolicy.EnterDelayMs;
+                    win.TriggerDotEnterTickForTest();
+                    var crossingCancelled = !win.IsDotEnterTimerRunning && !win.IsDotHoverEngaged
+                        && win.CurrentVisualState == IslandVisualState.Dot;
+
+                    cursor = new Point(440, 8);
+                    win.SimulatePointerEnterForTest(fromZone: true);
+                    clockMs += DotHoverPolicy.EnterDelayMs;
+                    cursor = new Point(440, 25);
+                    win.TriggerDotEnterTickForTest();
+                    var staleEnterCancelled = !win.IsDotEnterTimerRunning && !win.IsDotHoverEngaged;
+
+                    cursor = new Point(440, 0);
+                    win.SimulatePointerEnterForTest(fromZone: true);
+                    clockMs += DotHoverPolicy.EnterDelayMs / 2;
+                    cursor = new Point(440, 8);
+                    win.SimulatePointerLeaveForTest(fromZone: true);
+                    win.SimulatePointerEnterForTest(fromZone: false);
+                    clockMs += DotHoverPolicy.EnterDelayMs - DotHoverPolicy.EnterDelayMs / 2 - 1;
+                    win.TriggerDotEnterTickForTest();
+                    var notYetConfirmed = win.IsDotEnterTimerRunning && !win.IsDotHoverEngaged;
+                    clockMs++;
+                    win.TriggerDotEnterTickForTest();
+                    var confirmed = !win.IsDotEnterTimerRunning && win.CurrentVisualState == IslandVisualState.Pill
                         && win.IsDotHoverEngaged
                         && win.IsHoverZoneHitTestVisible;
+                    hoverIntentOk = waitingAtTop && crossingCancelled && staleEnterCancelled && notYetConfirmed && confirmed;
                     var pillTargetWidth = win.TargetWidthForTest;
 
                     StepUntilRest(win);
                     var expandedHz = win.CurrentHoverZoneSizeForTest;
                     var settledPillWidth = win.CurrentWidth;
-                    hoverExpandOk = enteredPillImmediately
+                    hoverExpandOk = confirmed
                         && win.CurrentVisualState == IslandVisualState.Pill
                         && settledPillWidth >= 190.0
                         && Math.Abs(win.CurrentHeight - 40.0) < 0.5
@@ -205,12 +276,12 @@ public static class DotHoverTests
                         && expandedHz.Height >= topMargin + 40.0 + DotHoverPolicy.LeavePadBottom - 0.5
                         && !win.IsRenderHooked;
 
-                    // 5d. HoverZone → IslandBody 交接（WPF 先 Leave 后 Enter）及宽限期内多次快速进出：零振荡、目标宽不变
+                    // 5d. 5c 结束时指针在 IslandBody，先离开岛体，再交替进入顶缝和岛体。
                     var zeroOscillation = true;
                     cursor = new Point(440, 24);
                     for (var i = 0; i < 5; i++)
                     {
-                        var leaveZone = (i % 2) == 0;
+                        var leaveZone = (i % 2) == 1;
                         win.SimulatePointerLeaveForTest(fromZone: leaveZone);
                         if (win.CurrentVisualState != IslandVisualState.Pill
                             || !win.IsDotHoverEngaged
@@ -264,7 +335,15 @@ public static class DotHoverTests
                     cursor = new Point(560, 25);
                     win.SimulatePointerEnterForTest(fromZone: false);
                     var blockedDuringCollapse = win.CurrentVisualState == IslandVisualState.Dot
-                        && !win.IsDotHoverEngaged;
+                        && !win.IsDotHoverEngaged && !win.IsDotEnterTimerRunning
+                        && win.CurrentHoverZoneSizeForTest == dotHz;
+                    // 即使仍在同一个收缩中的岛体内，移入和移出核心都要及时更新意图。
+                    cursor = new Point(440, 8);
+                    win.SimulatePointerMoveForTest();
+                    var armedOnMove = win.IsDotEnterTimerRunning;
+                    cursor = new Point(440, 23);
+                    win.SimulatePointerMoveForTest();
+                    blockedDuringCollapse &= armedOnMove && !win.IsDotEnterTimerRunning && !win.IsDotHoverEngaged;
                     win.SimulatePointerLeaveForTest(fromZone: false);
 
                     // 推进至完全静止：回到 68×8 且 UnhookRender() 达到 0 空闲 CPU
@@ -274,16 +353,23 @@ public static class DotHoverTests
                         && Math.Abs(win.CurrentHeight - 8.0) < 0.5
                         && !win.IsRenderHooked;
 
-                    // 冷却期过后（+220ms）重新悬停顶缘核心区：顺利再次展开为胶囊
-                    clockMs = 11_220;
+                    // 冷却期内开始停留，悬停延迟先到期时仍保持细条，直到冷却也到期。
+                    clockMs = 11_060;
                     cursor = new Point(440, 8);
                     win.SimulatePointerEnterForTest(fromZone: true);
+                    clockMs = 11_000 + DotHoverPolicy.CollapseRetriggerCooldownMs - 1;
+                    win.TriggerDotEnterTickForTest();
+                    var coreWaitedForCooldown = win.CurrentVisualState == IslandVisualState.Dot
+                        && !win.IsDotHoverEngaged && win.IsDotEnterTimerRunning;
+                    clockMs++;
+                    win.TriggerDotEnterTickForTest();
                     var reenteredAfterCooldown = win.CurrentVisualState == IslandVisualState.Pill
                         && win.IsDotHoverEngaged;
 
                     collapseAndAntiRetriggerOk = collapsedStarted
                         && blockedDuringCollapse
                         && restedAtDot
+                        && coreWaitedForCooldown
                         && reenteredAfterCooldown;
 
                     // 5f2. 音乐活动只影响悬停展开的胶囊，灵动点保持原有 68 × 8 轮廓。
@@ -333,7 +419,7 @@ public static class DotHoverTests
                     // 悬停仍然展开完整胶囊。
                     clockMs = 12_000;
                     cursor = new Point(440, 4);
-                    win.SimulatePointerEnterForTest(fromZone: true);
+                    HoverUntilConfirmed();
                     StepUntilRest(win);
                     var hoverPill = win.CurrentVisualState == IslandVisualState.Pill
                         && win.BodyShape.Opacity > 0.99 && win.CurrentHeight > 8.5;
@@ -373,10 +459,55 @@ public static class DotHoverTests
 
                     classicDotOk = foregroundDot && hoverPill && returnDot && pausedDot && backgroundDot && disabledDot;
 
-                    // 5g. 生命周期清理：SetDotMode(false) 与 OnClosed 均停掉 _dotLeaveTimer 且不残留渲染钩子
+                    // 5g. 意图计时中主动点击立即响应，并停止等待。
                     clockMs = 13_000;
                     cursor = new Point(440, 8);
                     win.SimulatePointerEnterForTest(fromZone: true);
+                    var leftWasPending = win.IsDotEnterTimerRunning;
+                    win.SimulateHoverZoneLeftClickForTest();
+                    var leftResponded = leftWasPending && !win.IsDotEnterTimerRunning
+                        && win.CurrentVisualState == IslandVisualState.Expanded;
+
+                    win.SetDotMode(true);
+                    StepUntilRest(win);
+                    win.BindViews([new IslandView("\uE823", "时钟", "clock", () => null)]);
+                    win.SimulatePointerEnterForTest(fromZone: true);
+                    var rightWasPending = win.IsDotEnterTimerRunning;
+                    win.SimulateHoverZoneRightClickForTest();
+                    var rightResponded = rightWasPending && !win.IsDotEnterTimerRunning
+                        && win.IsDotHoverEngaged && win.CurrentVisualState == IslandVisualState.Pill
+                        && win.IsToolbarOpenForTest;
+                    clickDuringDelayOk = leftResponded && rightResponded;
+                    win.BindViews([]);
+
+                    // 5h. 活动消失时取消计时，保留的点击入口至多覆盖紧凑核心区。
+                    win.SetDotMode(true);
+                    StepUntilRest(win);
+                    win.SimulatePointerEnterForTest(fromZone: true);
+                    var activityWasPending = win.IsDotEnterTimerRunning;
+                    win.SetActivityForTest(null);
+                    var clearedOnActivityRemoval = !win.IsDotEnterTimerRunning;
+                    win.SimulatePointerEnterForTest(fromZone: true);
+                    clockMs += DotHoverPolicy.EnterDelayMs;
+                    win.TriggerDotEnterTickForTest();
+                    inactiveDotOk = activityWasPending && clearedOnActivityRemoval && !win.IsDotEnterTimerRunning
+                        && !win.IsDotHoverEngaged && win.CurrentVisualState == IslandVisualState.Dot
+                        && (!win.IsHoverZoneHitTestVisible || win.CurrentHoverZoneSizeForTest == dotHz);
+
+                    win.SetActivityForTest(playingAct);
+                    StepUntilRest(win);
+
+                    // 5i. 模式切换和窗口关闭时清理悬停计时器及渲染钩子。
+                    clockMs = 13_500;
+                    cursor = new Point(440, 8);
+                    win.SimulatePointerEnterForTest(fromZone: true);
+                    var enterArmedBeforeDisable = win.IsDotEnterTimerRunning;
+                    win.SetDotMode(false);
+                    var enterCleanedOnDisable = enterArmedBeforeDisable && !win.IsDotEnterTimerRunning;
+
+                    win.SetDotMode(true);
+                    cursor = new Point(440, 8);
+                    HoverUntilConfirmed();
                     cursor = new Point(440, 120);
                     win.SimulatePointerLeaveForTest(fromZone: true);
                     var timerArmedBeforeDisable = win.IsDotLeaveTimerRunning;
@@ -388,26 +519,27 @@ public static class DotHoverTests
                         && !win.IsHoverZoneHitTestVisible;
 
                     win.SetDotMode(true);
-                    clockMs = 13_500;
+                    clockMs = 14_000;
                     cursor = new Point(440, 10);
                     win.SimulatePointerEnterForTest(fromZone: true);
-                    cursor = new Point(440, 120);
-                    win.SimulatePointerLeaveForTest(fromZone: true);
-                    var timerArmedBeforeClose = win.IsDotLeaveTimerRunning;
+                    var timerArmedBeforeClose = win.IsDotEnterTimerRunning;
                     win.Close();
                     closed = true;
                     var cleanedOnClose = timerArmedBeforeClose
+                        && !win.IsDotEnterTimerRunning
                         && !win.IsDotLeaveTimerRunning
                         && !win.IsRenderHooked;
 
-                    lifecycleCleanupOk = cleanedOnDisable && cleanedOnClose;
+                    lifecycleCleanupOk = enterCleanedOnDisable && cleanedOnDisable && cleanedOnClose;
 
                     staDiag = $"clickThrough={normalClickThroughOk}, dotInit={dotInitOk}(hz={dotHz.Width:F0}x{dotHz.Height:F0}), "
                         + $"expand={hoverExpandOk}(w={settledPillWidth:F0},hz={expandedHz.Width:F0}x{expandedHz.Height:F0}), "
+                        + $"intent=({waitingAtTop},{crossingCancelled},{staleEnterCancelled},{notYetConfirmed},{confirmed}), "
+                        + $"click=({leftResponded},{rightResponded}), inactive={inactiveDotOk}, "
                         + $"grace={handoffAndGraceOk}, padHold={paddedHoldOk}, "
-                        + $"collapse={collapseAndAntiRetriggerOk}(start={collapsedStarted},block={blockedDuringCollapse},rest={restedAtDot},reenter={reenteredAfterCooldown}), "
+                        + $"collapse={collapseAndAntiRetriggerOk}(start={collapsedStarted},block={blockedDuringCollapse},rest={restedAtDot},cooldown={coreWaitedForCooldown},reenter={reenteredAfterCooldown}), "
                         + $"dot=({foregroundDot},{hoverPill},{returnDot},{pausedDot},{backgroundDot},{disabledDot}), "
-                        + $"cleanup={lifecycleCleanupOk}(dis={cleanedOnDisable},cls={cleanedOnClose})";
+                        + $"cleanup={lifecycleCleanupOk}(entry={enterCleanedOnDisable},dis={cleanedOnDisable},cls={cleanedOnClose})";
                 }
                 finally
                 {
@@ -428,8 +560,24 @@ public static class DotHoverTests
             staError is null && normalClickThroughOk,
             staError ?? staDiag);
 
-        Check("STA：灵动点初始 68×8、顶缘锚定磁吸区≥184×34 且静止摘除渲染循环",
+        Check("STA：灵动点初始 68×8、贴顶热区 76×16 且静止摘除渲染循环",
             staError is null && dotInitOk,
+            staError ?? staDiag);
+
+        Check("STA：90% / 100% / 115% 缩放下顶边可命中，y=18..36 的像素完全透明",
+            staError is null && scaledHitOk,
+            staError ?? staDiag);
+
+        Check("STA：划过或计时到期时光标已离开均取消，跨热区和岛体持续停留满延迟才展开",
+            staError is null && hoverIntentOk,
+            staError ?? staDiag);
+
+        Check("STA：悬停确认期间主动左键或右键立即响应并清理计时器",
+            staError is null && clickDuringDelayOk,
+            staError ?? staDiag);
+
+        Check("STA：活动消失后取消悬停确认，点击入口至多保留核心区",
+            staError is null && inactiveDotOk,
             staError ?? staDiag);
 
         Check("STA：顶缘 y=0 悬停平滑展开 Dot→Pill、感应区无缝外扩且无 PeekScale 宽度跳变",
@@ -452,12 +600,30 @@ public static class DotHoverTests
             staError is null && classicDotOk,
             staError ?? staDiag);
 
-        Check("STA：SetDotMode(false) 与窗口 OnClosed 均彻底停止离场宽限计时器与渲染循环",
+        Check("STA：切换模式和关闭窗口时清理悬停计时器与渲染循环",
             staError is null && lifecycleCleanupOk,
             staError ?? staDiag);
 
         Console.WriteLine($"  {pass} 项通过，{fail} 项失败");
         return fail == 0;
+    }
+
+    private static bool HasClearTabStrip(IslandWindow win)
+    {
+        var root = (FrameworkElement)win.Content;
+        var size = new Size(win.Width, win.Height);
+        root.Measure(size);
+        root.Arrange(new Rect(size));
+        root.UpdateLayout();
+        var width = (int)win.Width;
+        var image = new RenderTargetBitmap(width, 37, 96, 96, PixelFormats.Pbgra32);
+        image.Render(root);
+        var pixels = new byte[width * 37 * 4];
+        image.CopyPixels(pixels, width * 4, 0);
+        if (pixels[(width / 2) * 4 + 3] == 0) return false;
+        for (var i = 18 * width * 4 + 3; i < pixels.Length; i += 4)
+            if (pixels[i] != 0) return false;
+        return true;
     }
 
     private static void SaveDotShot(IslandWindow win, string path, Color backdropColor)

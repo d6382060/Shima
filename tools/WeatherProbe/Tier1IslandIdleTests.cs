@@ -485,7 +485,12 @@ internal static class Tier1IslandIdleTests
 
                         win.SetDotMode(true);
                         cursor = new Point(440, 8);
+                        long enterClock = 10_000;
+                        win.ClockMsOverrideForTest = () => enterClock;
                         win.SimulatePointerEnterForTest(fromZone: true);
+                        enterClock += DotHoverPolicy.EnterDelayMs;
+                        win.TriggerDotEnterTickForTest();
+                        win.ClockMsOverrideForTest = null;
                         cursor = new Point(440, 320);
                         win.SimulatePointerLeaveForTest(fromZone: true); // 武装 _dotLeaveTimer
                         var dotTimerArmed = win.IsDotLeaveTimerRunning;

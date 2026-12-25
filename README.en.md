@@ -49,7 +49,7 @@ Shima brings an **iOS-style fluid Dynamic Island** to the top center of your Win
 ## Previous release · v1.5.1
 
 - **Windows installer + portable build & Brotli compressed updates** — Introduces a bilingual current-user installer (`Shima-Setup.exe`, no admin required, Start Menu & Windows Apps uninstall integration, preserves settings by default) while keeping the standalone portable `Shima.exe`; in-app auto-updates now prefer Brotli-compressed `Shima.exe.br` (~70 MB) with dual SHA-256 verification and automatic raw `.exe` fallback
-- **Instant Hover Auto-Expand, tray Hide Island switch & NetEase SMTC guide** — Adds an optional **Hover Auto-Expand** toggle in Settings → General (0ms expand on enter, 0ms collapse on leave), replaces tray shelf pills with a session-only **Hide Island** switch (0% idle CPU while hidden without quitting Shima), and adds an on-demand 3-step animated NetEase Cloud Music SMTC setup guide in Music & Lyrics
+- **Hover Auto-Expand, tray Hide Island switch & NetEase SMTC guide** — Adds an optional **Hover Auto-Expand** toggle in Settings → General (instant for the capsule, brief delay in Dot mode), replaces tray shelf pills with a session-only **Hide Island** switch (0% idle CPU while hidden without quitting Shima), and adds an on-demand 3-step animated NetEase Cloud Music SMTC setup guide in Music & Lyrics
 - **Lyric sync & audio-reactive stained-glass interludes** — Adds per-track lyric offset memory, stutter-guarded WASAPI pipeline latency calibration, playback-rate/sleep/seek timeline fixes, and inward audio-reactive ticks across all six stained-glass interlude designs (including the classic Cathedral Window). [Preview all six](https://shima.miruku.tech/#rose-showcase).
 - **Power-aware efficiency & warm-cream Settings** — Suspends rendering across lock screen, display off, and fullscreen apps to keep 120fps+ motion with ~0% idle CPU, paired with the Sunset Bay icon, interactive day/night preview, accountless private feedback, and Ed25519-signed dual-route updates
 
@@ -274,7 +274,7 @@ $iscc = .\tools\get-inno.ps1 -Directory $env:TEMP\shima-inno
 
 | Action | Behavior |
 |---|---|
-| Hover | The capsule breathes — or expands/collapses immediately when **Hover Auto-Expand** is enabled in Settings |
+| Hover | The capsule expands immediately when **Hover Auto-Expand** is on. In Dot mode, rest the pointer on the bar or the screen edge above it for 90 ms to expand. Clicks work immediately. |
 | Left-click | Expand / collapse the detail card |
 | Right-click tray | Toggle Dot mode, appearance/language, or **Hide Island** (0% idle CPU temporary hide without quitting) |
 | Expand the clock | See seconds, date, current UTC offset and system time zone. Shima uses Windows time zone settings without location access. |

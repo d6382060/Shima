@@ -235,12 +235,12 @@ public static class Loc
             "Shrinks the island into a slim top bar; keep a global hotkey handy.",
             "收成顶部细横条，建议保留一个全局热键随时呼出。");
         public static string DotModeCardHint => Pick(
-            "Shrinks into a slim top bar; hover to expand smoothly.",
-            "收成顶部细横条，鼠标移到顶部即可平滑展开。");
+            "Rest the pointer on the thin bar or directly above it at the screen edge to expand.",
+            "收成顶部细条。鼠标在细条上或正上方的屏幕顶边稍作停留即可展开。");
         public static string HoverAutoExpandLabel => Pick("Expand on hover", "悬停自动展开");
         public static string HoverAutoExpandCardHint => Pick(
-            "Immediately expands the detail card when you hover over the island and collapses right away when you move away.",
-            "鼠标移入岛体立即展开详情卡，移开后立即平滑收起（仍可点击切换）。");
+            "Hover to open the detail card. Dot mode waits briefly to ignore quick passes. Move away to collapse.",
+            "鼠标移入胶囊即展开详情卡，灵动点模式下需短暂停留。移开后立即收起。");
         public static string ResetPositionLabel => Pick("Reset window position", "窗口位置复位");
         public static string ResetPositionHint => Pick(
             "Re-centers the island at the top of your primary screen.",

@@ -121,6 +121,7 @@ public partial class IslandWindow
 
     private void OnIslandSurfaceRightButtonDown(Point posDip)
     {
+        CancelDotEnter();
         if (_isClosed || !HasIslandRightDoubleClickBinding) return;
         _rightDblDetector.OnButtonDown(
             Environment.TickCount64,
@@ -130,6 +131,7 @@ public partial class IslandWindow
 
     private void OnIslandSurfaceRightButtonUp(Point posDip, bool fromHoverZone, bool allowBannerDismiss = true)
     {
+        CancelDotEnter();
         if (_isClosed) return;
         if (allowBannerDismiss)
         {
@@ -216,7 +218,7 @@ public partial class IslandWindow
 
     private void ExecuteSingleRightClickToolbar(bool fromHoverZone)
     {
-        if (_dotMode)
+        if (_dotMode && _activity is not null)
         {
             _dotHoverEngaged = true;
             _dotCollapseStartedMs = null;

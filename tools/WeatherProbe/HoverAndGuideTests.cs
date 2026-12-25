@@ -181,12 +181,16 @@ public static class HoverAndGuideTests
                     island.SimulatePointerLeaveForTest(fromZone: false);
                     var collapsesOnceOutside = island.CurrentVisualState != IslandVisualState.Expanded;
 
-                    // 灵动点模式 + 悬停自动展开：移入核心磁吸区直接 0ms 一步展开，移出边界立刻回弹至灵动点
+                    // 灵动点先确认悬停意图，再一步展开为卡片。移出边界立刻回弹至灵动点。
                     island.SetDotMode(true);
                     cursor = new Point(440, 8);
                     clockMs = 25_000;
                     island.SimulatePointerEnterForTest(fromZone: true);
-                    var dotInstantExpand = island.CurrentVisualState == IslandVisualState.Expanded;
+                    island.SetHoverAutoExpand(true);
+                    var dotWaits = island.IsDotEnterTimerRunning && island.CurrentVisualState == IslandVisualState.Dot;
+                    clockMs += DotHoverPolicy.EnterDelayMs;
+                    island.TriggerDotEnterTickForTest();
+                    var dotExpanded = dotWaits && island.CurrentVisualState == IslandVisualState.Expanded;
                     cursor = new Point(440, 320);
                     island.SimulatePointerLeaveForTest(fromZone: true);
                     var dotInstantCollapse = island.CurrentVisualState == IslandVisualState.Dot;
@@ -195,12 +199,12 @@ public static class HoverAndGuideTests
                     island.SetHoverAutoExpand(false);
                     var offStops = !island.IsHoverAutoExpandEnabledForTest;
 
-                    Check("IslandWindow 悬停自动展开 0ms 秒弹与离场 0ms 秒回（含手动点收抑制、边界防误收与灵动点一步联动）",
+                    Check("普通胶囊立即展开，灵动点确认意图后一步展开，离场立即收回",
                         offNoExpand && expandedImmediatelyOnEnter && collapsedImmediatelyOnLeave
                         && reenteredExpanded && suppressedAfterManualClose && stillSuppressed
                         && clearedOnLeave && rearmedAfterLeave && holdsInsideBounds && collapsesOnceOutside
-                        && dotInstantExpand && dotInstantCollapse && offStops,
-                        $"off={offNoExpand}, enter={expandedImmediatelyOnEnter}, leave={collapsedImmediatelyOnLeave}, reenter={reenteredExpanded}, sup={suppressedAfterManualClose}, stillSup={stillSuppressed}, clear={clearedOnLeave}, rearm={rearmedAfterLeave}, hold={holdsInsideBounds}, out={collapsesOnceOutside}, dotExp={dotInstantExpand}, dotCol={dotInstantCollapse}, stop={offStops}");
+                        && dotExpanded && dotInstantCollapse && offStops,
+                        $"off={offNoExpand}, enter={expandedImmediatelyOnEnter}, leave={collapsedImmediatelyOnLeave}, reenter={reenteredExpanded}, sup={suppressedAfterManualClose}, stillSup={stillSuppressed}, clear={clearedOnLeave}, rearm={rearmedAfterLeave}, hold={holdsInsideBounds}, out={collapsesOnceOutside}, dotExp={dotExpanded}, dotCol={dotInstantCollapse}, stop={offStops}");
                 }
                 finally
                 {

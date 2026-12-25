@@ -1650,13 +1650,13 @@
 
                                     <CheckBox x:Name="DotModeBox" Content="Dot mode"/>
                                     <TextBlock x:Name="DotModeHintText" Style="{StaticResource Hint}"
-                                               Text="Shrinks into a minimal top bar; hover to expand smoothly."/>
+                                               Text="Rest the pointer on the thin bar or directly above it at the screen edge to expand."/>
 
                                     <Border Style="{StaticResource RowDivider}" Margin="0,8"/>
 
                                     <CheckBox x:Name="HoverAutoExpandBox" Content="Expand on hover"/>
                                     <TextBlock x:Name="HoverAutoExpandHintText" Style="{StaticResource Hint}"
-                                               Text="Immediately expands the detail card when you hover over the island and collapses right away when you move away."/>
+                                               Text="Hover to open the detail card. Dot mode waits briefly to ignore quick passes. Move away to collapse."/>
 
                                     <Border Style="{StaticResource RowDivider}" Margin="0,8"/>
 
