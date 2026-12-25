@@ -4,6 +4,51 @@
     FontFamily="Segoe UI, Microsoft YaHei UI" Focusable="False" Foreground="#FAFAFB"
     UseLayoutRounding="True" HorizontalAlignment="Center" VerticalAlignment="Top">
     <UserControl.Resources>
+        <!-- 轨道空白处仍可翻页，滑块保留整条 8 DIP 的拖动范围。 -->
+        <ControlTemplate x:Key="ScrollPageArea" TargetType="RepeatButton">
+            <Border Background="Transparent"/>
+        </ControlTemplate>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="0,4">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="{x:Static ScrollBar.PageUpCommand}"
+                                              Template="{StaticResource ScrollPageArea}" Focusable="False"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border Background="Transparent">
+                                                <Border x:Name="Grip" Margin="3,0,0,0" CornerRadius="2.5"
+                                                        Background="#38FFFFFF"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Grip" Property="Background" Value="#66FFFFFF"/>
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="Grip" Property="Background" Value="#8CFFFFFF"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="{x:Static ScrollBar.PageDownCommand}"
+                                              Template="{StaticResource ScrollPageArea}" Focusable="False"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType="Button">
             <Setter Property="Height" Value="27"/>
             <Setter Property="Padding" Value="12,0"/>
@@ -58,13 +103,15 @@
                     <TextBlock x:Name="Direction" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="#DCE5F4"/>
                     <TextBlock x:Name="Provider" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12" Foreground="#9EA3AE"/>
                 </DockPanel>
-                <ScrollViewer MaxHeight="68" VerticalScrollBarVisibility="Auto" Margin="1,11,1,0" Focusable="False">
+                <ScrollViewer MaxHeight="68" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              CanContentScroll="False" Margin="1,11,1,0" Focusable="False">
                     <TextBlock x:Name="Original" Foreground="#FFBDBDC6" FontSize="14" LineHeight="22" TextWrapping="Wrap"/>
                 </ScrollViewer>
                 <Border Height="1" Margin="0,12,0,10" Background="#343438"/>
                 <TextBox x:Name="Result" IsReadOnly="True" MaxHeight="190" Background="Transparent" Foreground="#FFF9FAFF"
                          BorderThickness="0" ContextMenuService.IsEnabled="False" IsUndoEnabled="False" AllowDrop="False"
-                         FontSize="17" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="0" Margin="-1,0,0,0"
+                         FontSize="17" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                         Padding="0" Margin="-1,0,0,0"
                          SelectionBrush="#FF4D93FF" ScrollViewer.CanContentScroll="False"/>
             </StackPanel>
         </Grid>
